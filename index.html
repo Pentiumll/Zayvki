@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Заявка</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:var(--tg-theme-bg-color,#fff);--tx:var(--tg-theme-text-color,#1c2430);--hint:var(--tg-theme-hint-color,#6b7686);--sec:var(--tg-theme-secondary-bg-color,#f2f4f7);--btn:var(--tg-theme-button-color,#2563eb);--btx:var(--tg-theme-button-text-color,#fff);--bd:rgba(127,127,127,.3)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--sec);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;padding:12px}
+.card{background:var(--bg);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:12px;max-width:520px;margin:0 auto}
+h1{font-size:18px;margin:0}.sub{color:var(--hint);font-size:14px;margin:-6px 0 0}
+label{display:block;font-size:13px;color:var(--hint);margin-bottom:4px}
+input{width:100%;padding:11px 12px;border:1px solid var(--bd);border-radius:10px;background:transparent;color:var(--tx);font:inherit}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--bd);border-radius:20px;padding:8px 14px;font:inherit;font-size:15px;background:transparent;color:var(--tx);cursor:pointer}
+.chip.on{background:var(--btn);color:var(--btx);border-color:var(--btn)}
+.chip.big{border-radius:14px;padding:16px;font-size:17px;flex:1 1 45%}
+.row{display:flex;align-items:center;justify-content:space-between;padding:4px 0}
+.st{display:flex;align-items:center;gap:10px}
+.st button,.nav button{width:38px;height:38px;border-radius:10px;border:1px solid var(--bd);background:transparent;color:var(--tx);font-size:20px;cursor:pointer}
+.st b{min-width:34px;text-align:center;font-weight:600}
+.go{background:var(--btn);color:var(--btx);border:none;border-radius:12px;padding:14px;font:inherit;font-weight:600;cursor:pointer}
+.go:disabled{opacity:.6}.back{background:transparent;color:var(--tx);border:1px solid var(--bd);border-radius:12px;padding:14px;font:inherit;cursor:pointer}
+.err{color:#d33;font-size:14px;margin:0}
+.ok{background:rgba(52,194,107,.18);border-radius:10px;padding:12px;font-size:15px}
+.sumbox{background:var(--sec);border-radius:10px;padding:10px 12px;font-size:15px;line-height:1.6}
+.dots{display:flex;gap:6px}.dots i{flex:1;height:4px;border-radius:2px;background:var(--bd)}.dots i.a{background:var(--btn)}
+.calh{display:flex;align-items:center;justify-content:space-between}
+.calg{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.calg i{font-style:normal;font-size:12px;color:var(--hint);padding:4px 0}
+.day{aspect-ratio:1;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--tx);font:inherit;font-size:15px;cursor:pointer}.day:disabled{opacity:.3;cursor:default}.day.today{border-color:var(--btn)}.day.sel{background:var(--btn);color:var(--btx)}
+.btns{display:flex;gap:8px}.btns .go{flex:2}.btns .back{flex:1}
+</style>
+</head>
+<body>
+<div class="card" id="app"><p class="sub">Загрузка…</p></div>
+<script>
+/* Форма работает без собственного сервера: готовые данные уходят боту через Telegram (sendData).
+   Адрес, имя и телефон в ссылку не попадают, на хостинг уходят только режим, номер заявки и вариант формы. */
+var P=new URLSearchParams(location.search),M=P.get('m'),V=(P.get('v')||'A').toUpperCase(),RID=P.get('rid');
+var INFO={num:P.get('n')||'',status:P.get('st')||'',sched:P.get('sc')||''};
+var tg=window.Telegram&&window.Telegram.WebApp;if(tg){tg.ready();tg.expand()}
+var $=function(i){return document.getElementById(i)};
+var TASKS=['Подключение','Сервис','Другое'],DONE=['Установил','Настроил'],EXTRA=['Доп. кабель','Доп. роутер'],SUMS=[0,500,1000,1500];
+var PRESETS=[{n:'Подключение',r:1,c:30,s:1500,d:[0,1]},{n:'Подключение без оплаты',r:1,c:30,s:0,d:[0,1]},{n:'Сервис: настройка',r:0,c:0,s:500,d:[1]},{n:'Замена роутера',r:1,c:0,s:0,d:[0]}];
+var st={task:'Подключение',done:[],extra:[],router:0,cable:0,sum:null,note:'',step:0,preset:-1};
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function p2(n){return('0'+n).slice(-2)}
+function chips(list,sel,fn,big){return '<div class="chips">'+list.map(function(n,i){return '<button class="chip'+(big?' big':'')+(sel(n)?' on':'')+'" onclick="'+fn+'('+i+')">'+esc(n)+'</button>'}).join('')+'</div>'}
+function send(payload){
+  if(!tg||!tg.sendData){$('err').textContent='Откройте форму из Telegram: кнопкой в чате с ботом';return}
+  $('err').textContent='';var b=document.querySelector('.go');if(b)b.disabled=true;
+  try{tg.sendData(JSON.stringify(payload))}catch(e){if(b)b.disabled=false;$('err').textContent='Не получилось отправить, попробуйте ещё раз'}
+}
+function err(t){$('err').textContent=t}
+/* ---------- новая заявка ---------- */
+function pickTask(i){st.task=TASKS[i];drawNew(true)}
+function drawNew(keep){
+  var v=keep?{num:$('num').value,addr:$('addr').value,name:$('name').value,phone:$('phone').value}:{num:'',addr:'',name:'',phone:''};
+  $('app').innerHTML='<h1>Новая заявка</h1>'+
+   '<div><label>Номер заявки</label><input id="num" inputmode="numeric" placeholder="12345"></div>'+
+   '<div><label>Адрес</label><input id="addr" placeholder="Ленина 5, кв. 12"></div>'+
+   '<div class="g2"><div><label>Клиент</label><input id="name" placeholder="Иван"></div><div><label>Телефон</label><input id="phone" type="tel" placeholder="+375 29 123-45-67"></div></div>'+
+   '<div><label>Что сделать?</label>'+chips(TASKS,function(n){return n===st.task},'pickTask')+'</div>'+
+   '<p class="err" id="err"></p><button class="go" onclick="sendNew()">Создать заявку</button>';
+  ['num','addr','name','phone'].forEach(function(k){$(k).value=v[k]});
+}
+function sendNew(){
+  if(!$('num').value.trim()||!$('addr').value.trim()){err('Укажите номер заявки и адрес');return}
+  send({a:'new',num:$('num').value,addr:$('addr').value,name:$('name').value,phone:$('phone').value,task:st.task});
+}
+/* ---------- календарь ---------- */
+var NAMES=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+var cal={y:new Date().getFullYear(),m:new Date().getMonth()},selDate=null,selTime='',undec=false;
+function key(d){return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())}
+function calMove(d){cal.m+=d;if(cal.m<0){cal.m=11;cal.y--}if(cal.m>11){cal.m=0;cal.y++}drawSched()}
+function pickDay(k){selDate=k;undec=false;drawSched()}
+function pickTime(t){selTime=selTime===t?'':t;drawSched()}
+function togUndec(){undec=!undec;if(undec)selDate=null;drawSched()}
+function drawSched(){
+  var today=key(new Date()),y=cal.y,m=cal.m,start=(new Date(y,m,1).getDay()+6)%7,days=new Date(y,m+1,0).getDate();
+  var h='<h1>'+(INFO.status==='new'?'Принять и назначить':'Назначить дату')+' · заявка №'+esc(INFO.num)+'</h1>';
+  if(INFO.sched)h+='<p class="sub">Сейчас назначена на: '+esc(INFO.sched)+'</p>';
+  h+='<div class="calh nav"><button onclick="calMove(-1)">‹</button><b>'+NAMES[m]+' '+y+'</b><button onclick="calMove(1)">›</button></div><div class="calg">'+['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(function(n){return '<i>'+n+'</i>'}).join('');
+  for(var i=0;i<start;i++)h+='<span></span>';
+  for(var d=1;d<=days;d++){var k=y+'-'+p2(m+1)+'-'+p2(d);h+='<button class="day'+(k===today?' today':'')+(k===selDate?' sel':'')+'"'+(k<today?' disabled':'')+' onclick="pickDay(\''+k+'\')">'+d+'</button>'}
+  h+='</div><div><label>Время (необязательно)</label><div class="chips">'+['09:00','12:00','15:00','18:00'].map(function(t){return '<button class="chip'+(selTime===t?' on':'')+'" onclick="pickTime(\''+t+'\')">'+t+'</button>'}).join('')+'<input type="time" value="'+esc(selTime)+'" style="width:130px" oninput="selTime=this.value"></div></div>'+
+   '<div class="chips"><button class="chip'+(undec?' on':'')+'" onclick="togUndec()">Дата пока не назначена</button></div>'+
+   '<div><label>Комментарий</label><input id="note" placeholder="Например: просил позвонить за час" value="'+esc(st.note)+'" oninput="st.note=this.value"></div>'+
+   '<p class="err" id="err"></p><button class="go" onclick="sendSched()">Сохранить</button>';
+  $('app').innerHTML=h;
+}
+function sendSched(){
+  if(!selDate&&!undec){err('Выберите день на календаре или отметьте «Дата пока не назначена»');return}
+  send({a:'sched',rid:+RID,date:undec?'':selDate,time:undec?'':selTime,note:st.note});
+}
+/* ---------- отчёт: три варианта (A, B, C), выбирается параметром v ---------- */
+function togDone(i){var n=DONE[i],k=st.done.indexOf(n);k<0?st.done.push(n):st.done.splice(k,1);drawRep()}
+function togExtra(i){var n=EXTRA[i],k=st.extra.indexOf(n);k<0?st.extra.push(n):st.extra.splice(k,1);drawRep()}
+function step(f,d){keepInputs();st[f]=Math.max(0,st[f]+d);drawRep()}
+function setSum(i){keepInputs();st.sum=SUMS[i];drawRep()}
+function keepInputs(){if($('note'))st.note=$('note').value;if($('sum')&&$('sum').value!=='')st.sum=Number($('sum').value)}
+function stepper(label,f,d){return '<div class="row"><span>'+label+'</span><span class="st"><button onclick="step(\''+f+'\',-'+d+')">−</button><b>'+st[f]+'</b><button onclick="step(\''+f+'\','+d+')">+</button></span></div>'}
+function sumBlock(){return '<div><label>Сколько взял, ₽</label><input id="sum" type="number" inputmode="numeric" placeholder="1500" value="'+(st.sum==null?'':st.sum)+'" oninput="st.sum=this.value===\'\'?null:Number(this.value)"><div class="chips" style="margin-top:8px">'+SUMS.map(function(n,i){return '<button class="chip'+(st.sum===n?' on':'')+'" onclick="setSum('+i+')">'+n+'</button>'}).join('')+'</div></div>'}
+function noteBlock(){return '<div><label>Комментарий</label><input id="note" placeholder="Например: абонент доволен" value="'+esc(st.note)+'" oninput="st.note=this.value"></div>'}
+function head(){return '<h1>Отчёт по заявке №'+esc(INFO.num)+'</h1>'}
+function summary(){return '<div class="sumbox">Сделано: '+esc(st.done.join(', ')||'—')+'<br>Роутер: '+st.router+' шт., кабель: '+st.cable+' м'+(st.extra.length?'<br>Дополнительно: '+esc(st.extra.join(', ')):'')+'<br>Сумма: '+(st.sum==null?'—':st.sum+' ₽')+(st.note?'<br>Комментарий: '+esc(st.note):'')+'</div>'}
+function drawRep(){
+  var h=head();
+  if(V==='B'){ /* по шагам */
+    var T=['Что сделано?','Оборудование','Сумма и комментарий','Проверьте и отправьте'];
+    h+='<div class="dots">'+[0,1,2,3].map(function(i){return '<i class="'+(i<=st.step?'a':'')+'"></i>'}).join('')+'</div><label style="font-size:16px;color:var(--tx)"><b>'+T[st.step]+'</b></label>';
+    if(st.step===0)h+=chips(DONE,function(n){return st.done.indexOf(n)>=0},'togDone',true);
+    if(st.step===1)h+=stepper('Роутер, шт.','router',1)+stepper('Кабель, м','cable',5)+'<div><label>Дополнительно</label>'+chips(EXTRA,function(n){return st.extra.indexOf(n)>=0},'togExtra')+'</div>';
+    if(st.step===2)h+=sumBlock()+noteBlock();
+    if(st.step===3)h+=summary();
+    h+='<p class="err" id="err"></p><div class="btns">'+(st.step>0?'<button class="back" onclick="go(-1)">Назад</button>':'')+'<button class="go" onclick="'+(st.step<3?'go(1)':'sendRep()')+'">'+(st.step<3?'Дальше':'Отправить отчёт')+'</button></div>';
+  }else if(V==='C'){ /* шаблоны */
+    h+='<div><label>Типовой случай</label>'+chips(PRESETS.map(function(p){return p.n}),function(n){return PRESETS[st.preset]&&PRESETS[st.preset].n===n},'pickPreset')+'</div><div><label>Что сделано?</label>'+chips(DONE,function(n){return st.done.indexOf(n)>=0},'togDone')+'</div>'+
+       stepper('Роутер, шт.','router',1)+stepper('Кабель, м','cable',5)+'<div><label>Дополнительно</label>'+chips(EXTRA,function(n){return st.extra.indexOf(n)>=0},'togExtra')+'</div>'+sumBlock()+noteBlock()+'<p class="err" id="err"></p><button class="go" onclick="sendRep()">Отправить отчёт</button>';
+  }else{ /* A: одна страница */
+    h+='<div><label>Что сделано?</label>'+chips(DONE,function(n){return st.done.indexOf(n)>=0},'togDone')+'</div><div><label>Оборудование</label>'+stepper('Роутер, шт.','router',1)+stepper('Кабель, м','cable',5)+'</div>'+
+       '<div><label>Дополнительно</label>'+chips(EXTRA,function(n){return st.extra.indexOf(n)>=0},'togExtra')+'</div>'+noteBlock()+sumBlock()+'<p class="err" id="err"></p><button class="go" onclick="sendRep()">Отправить отчёт</button>';
+  }
+  $('app').innerHTML=h;
+}
+function go(d){keepInputs();
+  if(d>0&&st.step===0&&!st.done.length){drawRep();err('Отметьте, что сделано');return}
+  if(d>0&&st.step===2&&st.sum==null){drawRep();err('Укажите сумму (можно 0)');return}
+  st.step+=d;drawRep()}
+function pickPreset(i){keepInputs();var p=PRESETS[i];st.preset=i;st.router=p.r;st.cable=p.c;st.sum=p.s;st.done=p.d.map(function(k){return DONE[k]});drawRep()}
+function sendRep(){keepInputs();
+  if(!st.done.length){err('Отметьте, что сделано');return}
+  if(st.sum==null||isNaN(st.sum)){err('Укажите сумму (можно 0)');return}
+  send({a:'report',rid:+RID,done:st.done,router:st.router,cable:st.cable,extra:st.extra,sum:st.sum,note:st.note});
+}
+if(M==='new')drawNew(false);
+else if(M==='sched'&&RID)drawSched();
+else if(M==='report'&&RID)drawRep();
+else $('app').innerHTML='<p class="sub">Откройте форму из бота.</p>';
+</script>
+</body>
+</html>
