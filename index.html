@@ -45,7 +45,7 @@ var tg=window.Telegram&&window.Telegram.WebApp;if(tg){tg.ready();tg.expand()}
 var $=function(i){return document.getElementById(i)};
 var TASKS=['Подключение','Сервис','Другое'],DONE=['Установил','Настроил'],EXTRA=['Доп. кабель','Доп. роутер'],SUMS=[0,500,1000,1500];
 var PRESETS=[{n:'Подключение',r:1,c:30,s:1500,d:[0,1]},{n:'Подключение без оплаты',r:1,c:30,s:0,d:[0,1]},{n:'Сервис: настройка',r:0,c:0,s:500,d:[1]},{n:'Замена роутера',r:1,c:0,s:0,d:[0]}];
-var st={task:'Подключение',done:[],extra:[],router:0,cable:0,sum:null,note:'',step:0,preset:-1};
+var st={task:'Подключение',done:[],extra:[],router:0,cable:0,sum:null,cost:null,hand:null,note:'',step:0,preset:-1};
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function p2(n){return('0'+n).slice(-2)}
 function chips(list,sel,fn,big){return '<div class="chips">'+list.map(function(n,i){return '<button class="chip'+(big?' big':'')+(sel(n)?' on':'')+'" onclick="'+fn+'('+i+')">'+esc(n)+'</button>'}).join('')+'</div>'}
@@ -101,12 +101,15 @@ function togDone(i){var n=DONE[i],k=st.done.indexOf(n);k<0?st.done.push(n):st.do
 function togExtra(i){var n=EXTRA[i],k=st.extra.indexOf(n);k<0?st.extra.push(n):st.extra.splice(k,1);drawRep()}
 function step(f,d){keepInputs();st[f]=Math.max(0,st[f]+d);drawRep()}
 function setSum(i){keepInputs();st.sum=SUMS[i];drawRep()}
-function keepInputs(){if($('note'))st.note=$('note').value;if($('sum')&&$('sum').value!=='')st.sum=Number($('sum').value)}
+function keepInputs(){if($('note'))st.note=$('note').value;if($('sum')&&$('sum').value!=='')st.sum=Number($('sum').value);if($('cost')&&$('cost').value!=='')st.cost=Number($('cost').value);if($('hand')&&$('hand').value!=='')st.hand=Number($('hand').value)}
 function stepper(label,f,d){return '<div class="row"><span>'+label+'</span><span class="st"><button onclick="step(\''+f+'\',-'+d+')">−</button><b>'+st[f]+'</b><button onclick="step(\''+f+'\','+d+')">+</button></span></div>'}
 function sumBlock(){return '<div><label>Сколько взял, ₽</label><input id="sum" type="number" inputmode="numeric" placeholder="1500" value="'+(st.sum==null?'':st.sum)+'" oninput="st.sum=this.value===\'\'?null:Number(this.value)"><div class="chips" style="margin-top:8px">'+SUMS.map(function(n,i){return '<button class="chip'+(st.sum===n?' on':'')+'" onclick="setSum('+i+')">'+n+'</button>'}).join('')+'</div></div>'}
 function noteBlock(){return '<div><label>Комментарий</label><input id="note" placeholder="Например: абонент доволен" value="'+esc(st.note)+'" oninput="st.note=this.value"></div>'}
+function handBlock(){return '<div><label>Стоимость оборудования, ₽</label><input id="cost" type="number" inputmode="numeric" placeholder="0" value="'+(st.cost==null?'':st.cost)+'" oninput="st.cost=this.value===\'\'?null:Number(this.value)"></div>'+
+ '<div><label>Сдал в офис, ₽</label><input id="hand" type="number" inputmode="numeric" placeholder="1500" value="'+(st.hand==null?'':st.hand)+'" oninput="st.hand=this.value===\'\'?null:Number(this.value)"><div class="chips" style="margin-top:8px"><button class="chip" onclick="setHand(\'all\')">Сдал всё</button><button class="chip" onclick="setHand(\'net\')">Сдал минус оборудование</button><button class="chip'+(st.hand===0?' on':'')+'" onclick="setHand(\'0\')">0</button></div></div>'}
+function setHand(k){keepInputs();if(k==='0')st.hand=0;else{if(st.sum==null){drawRep();err('Сначала укажите сумму, которую взяли');return}st.hand=k==='all'?st.sum:Math.max(0,st.sum-(st.cost||0))}drawRep()}
 function head(){return '<h1>Отчёт по заявке №'+esc(INFO.num)+'</h1>'}
-function summary(){return '<div class="sumbox">Сделано: '+esc(st.done.join(', ')||'—')+'<br>Роутер: '+st.router+' шт., кабель: '+st.cable+' м'+(st.extra.length?'<br>Дополнительно: '+esc(st.extra.join(', ')):'')+'<br>Сумма: '+(st.sum==null?'—':st.sum+' ₽')+(st.note?'<br>Комментарий: '+esc(st.note):'')+'</div>'}
+function summary(){return '<div class="sumbox">Сделано: '+esc(st.done.join(', ')||'—')+'<br>Роутер: '+st.router+' шт., кабель: '+st.cable+' м'+(st.extra.length?'<br>Дополнительно: '+esc(st.extra.join(', ')):'')+'<br>Сумма: '+(st.sum==null?'—':st.sum+' ₽')+(st.cost==null?'':'<br>Стоимость оборудования: '+st.cost+' ₽')+'<br>Сдал в офис: '+(st.hand==null?'—':st.hand+' ₽')+(st.note?'<br>Комментарий: '+esc(st.note):'')+'</div>'}
 function drawRep(){
   var h=head();
   if(V==='B'){ /* по шагам */
@@ -114,27 +117,29 @@ function drawRep(){
     h+='<div class="dots">'+[0,1,2,3].map(function(i){return '<i class="'+(i<=st.step?'a':'')+'"></i>'}).join('')+'</div><label style="font-size:16px;color:var(--tx)"><b>'+T[st.step]+'</b></label>';
     if(st.step===0)h+=chips(DONE,function(n){return st.done.indexOf(n)>=0},'togDone',true);
     if(st.step===1)h+=stepper('Роутер, шт.','router',1)+stepper('Кабель, м','cable',5)+'<div><label>Дополнительно</label>'+chips(EXTRA,function(n){return st.extra.indexOf(n)>=0},'togExtra')+'</div>';
-    if(st.step===2)h+=sumBlock()+noteBlock();
+    if(st.step===2)h+=sumBlock()+handBlock()+noteBlock();
     if(st.step===3)h+=summary();
     h+='<p class="err" id="err"></p><div class="btns">'+(st.step>0?'<button class="back" onclick="go(-1)">Назад</button>':'')+'<button class="go" onclick="'+(st.step<3?'go(1)':'sendRep()')+'">'+(st.step<3?'Дальше':'Отправить отчёт')+'</button></div>';
   }else if(V==='C'){ /* шаблоны */
     h+='<div><label>Типовой случай</label>'+chips(PRESETS.map(function(p){return p.n}),function(n){return PRESETS[st.preset]&&PRESETS[st.preset].n===n},'pickPreset')+'</div><div><label>Что сделано?</label>'+chips(DONE,function(n){return st.done.indexOf(n)>=0},'togDone')+'</div>'+
-       stepper('Роутер, шт.','router',1)+stepper('Кабель, м','cable',5)+'<div><label>Дополнительно</label>'+chips(EXTRA,function(n){return st.extra.indexOf(n)>=0},'togExtra')+'</div>'+sumBlock()+noteBlock()+'<p class="err" id="err"></p><button class="go" onclick="sendRep()">Отправить отчёт</button>';
+       stepper('Роутер, шт.','router',1)+stepper('Кабель, м','cable',5)+'<div><label>Дополнительно</label>'+chips(EXTRA,function(n){return st.extra.indexOf(n)>=0},'togExtra')+'</div>'+sumBlock()+handBlock()+noteBlock()+'<p class="err" id="err"></p><button class="go" onclick="sendRep()">Отправить отчёт</button>';
   }else{ /* A: одна страница */
     h+='<div><label>Что сделано?</label>'+chips(DONE,function(n){return st.done.indexOf(n)>=0},'togDone')+'</div><div><label>Оборудование</label>'+stepper('Роутер, шт.','router',1)+stepper('Кабель, м','cable',5)+'</div>'+
-       '<div><label>Дополнительно</label>'+chips(EXTRA,function(n){return st.extra.indexOf(n)>=0},'togExtra')+'</div>'+noteBlock()+sumBlock()+'<p class="err" id="err"></p><button class="go" onclick="sendRep()">Отправить отчёт</button>';
+       '<div><label>Дополнительно</label>'+chips(EXTRA,function(n){return st.extra.indexOf(n)>=0},'togExtra')+'</div>'+noteBlock()+sumBlock()+handBlock()+'<p class="err" id="err"></p><button class="go" onclick="sendRep()">Отправить отчёт</button>';
   }
   $('app').innerHTML=h;
 }
 function go(d){keepInputs();
   if(d>0&&st.step===0&&!st.done.length){drawRep();err('Отметьте, что сделано');return}
   if(d>0&&st.step===2&&st.sum==null){drawRep();err('Укажите сумму (можно 0)');return}
+  if(d>0&&st.step===2&&st.hand==null){drawRep();err('Укажите, сколько сдали в офис (можно 0)');return}
   st.step+=d;drawRep()}
 function pickPreset(i){keepInputs();var p=PRESETS[i];st.preset=i;st.router=p.r;st.cable=p.c;st.sum=p.s;st.done=p.d.map(function(k){return DONE[k]});drawRep()}
 function sendRep(){keepInputs();
   if(!st.done.length){err('Отметьте, что сделано');return}
   if(st.sum==null||isNaN(st.sum)){err('Укажите сумму (можно 0)');return}
-  send({a:'report',rid:+RID,done:st.done,router:st.router,cable:st.cable,extra:st.extra,sum:st.sum,note:st.note});
+  if(st.hand==null||isNaN(st.hand)){err('Укажите, сколько сдали в офис (можно 0)');return}
+  send({a:'report',rid:+RID,done:st.done,router:st.router,cable:st.cable,extra:st.extra,sum:st.sum,cost:st.cost==null?0:st.cost,hand:st.hand,note:st.note});
 }
 if(M==='new')drawNew(false);
 else if(M==='sched'&&RID)drawSched();
